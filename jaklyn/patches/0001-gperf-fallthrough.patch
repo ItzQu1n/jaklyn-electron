@@ -1,0 +1,14 @@
+diff --git a/third_party/blink/renderer/build/scripts/gperf.py b/third_party/blink/renderer/build/scripts/gperf.py
+index 42630d37c5d89..893ae88bc93aa 100644
+--- a/third_party/blink/renderer/build/scripts/gperf.py
++++ b/third_party/blink/renderer/build/scripts/gperf.py
+@@ -39,6 +39,9 @@ def generate_gperf(gperf_path, gperf_input, gperf_args):
+         # https://savannah.gnu.org/bugs/index.php?53029
+         gperf_output = gperf_output.replace('/*FALLTHROUGH*/',
+                                             '  [[fallthrough]];')
++        # Jaklyn patch: newer gperf versions already emit their own fallthrough
++        # annotation, so drop the duplicate that follows the #endif block.
++        gperf_output = re.sub(r'(#endif\n)\s*\[\[fallthrough\]\];', r'\1', gperf_output)
+         # -Wpointer-to-int-cast warns about casting pointers to smaller ints
+         # Replace {(int)(long)&(foo), bar} with
+         # {static_cast<int>(reinterpret_cast<uintptr_t>(&(foo)), bar}
