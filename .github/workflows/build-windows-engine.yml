@@ -1,0 +1,64 @@
+# Builds the Jaklyn Engine (Electron) for Windows on a GitHub-hosted runner.
+#
+# Caveats:
+# - A from-scratch Electron build is hours of work on a 4-core runner; the job
+#   timeout below is the most a workflow may run on hosted runners.
+# - The Chromium checkout is tens of GB; the disk check step prints what the
+#   runner has before committing to it.
+# - The uploaded artifact contains everything electron-builder needs as
+#   `electronDist` when packaging the Windows exe.
+name: Build Jaklyn Engine (Windows)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-windows-engine:
+    runs-on: windows-latest
+    timeout-minutes: 350
+
+    steps:
+      - name: Show disk space
+        shell: pwsh
+        run: Get-PSDrive C | Select-Object @{n = 'FreeGB'; e = { [math]::Round($_.Free / 1GB, 1) } }
+
+      - name: Checkout engine source
+        uses: actions/checkout@v4
+        with:
+          path: electron-src/src/electron
+          fetch-depth: 1
+
+      - name: Set up depot_tools
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$env:GITHUB_WORKSPACE\depot_tools"
+          "$env:GITHUB_WORKSPACE\depot_tools" | Out-File -FilePath $env:GITHUB_PATH -Append
+
+      - name: Fetch Chromium dependencies
+        shell: cmd
+        working-directory: electron-src
+        run: |
+          gclient config --name "src/electron" --unmanaged https://github.com/${{ github.repository }}
+          gclient sync --nohooks
+
+      - name: Run hooks
+        shell: cmd
+        working-directory: electron-src
+        run: gclient runhooks
+
+      - name: Generate build files
+        shell: cmd
+        working-directory: electron-src\src
+        run: gn gen out/Release --args="import(\"//electron/build/args/release.gn\") symbol_level = 0 blink_symbol_level = 0"
+
+      - name: Build electron
+        shell: cmd
+        working-directory: electron-src\src
+        run: ninja -j 4 -C out/Release electron
+
+      - name: Upload engine dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: jaklyn-engine-win-x64
+          path: electron-src/src/out/Release/
+          retention-days: 14
